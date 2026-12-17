@@ -29,6 +29,7 @@ jobs:
       sha: ${{ steps.release.outputs.sha }}
       upstream_sha: ${{ steps.release.outputs.upstream_sha }}
       prerelease: ${{ steps.release.outputs.prerelease }}
+      tag: ${{ steps.release.outputs.tag }}
     steps:
       - name: Resolve and validate a published upstream-matched release
         id: release
@@ -51,7 +52,7 @@ jobs:
           [[ "$sha" =~ ^[a-f0-9]{40}$ && "$upstream_sha" =~ ^[a-f0-9]{40}$ ]]
           package_version="$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=${sha}" --jq '.content' | base64 --decode | jq -r '.version')"
           [[ "$package_version" == "$expected" ]]
-          printf 'version=%s\nsha=%s\nupstream_sha=%s\nprerelease=%s\n' "$expected" "$sha" "$upstream_sha" "$(jq -r '.prerelease' <<<"$release")" >> "$GITHUB_OUTPUT"
+          printf 'version=%s\nsha=%s\nupstream_sha=%s\nprerelease=%s\ntag=%s\n' "$expected" "$sha" "$upstream_sha" "$(jq -r '.prerelease' <<<"$release")" "$TAG" >> "$GITHUB_OUTPUT"
 
   build-and-publish:
     needs: validate
@@ -69,12 +70,14 @@ jobs:
           EXPECTED_SHA: ${{ needs.validate.outputs.sha }}
           EXPECTED_VERSION: ${{ needs.validate.outputs.version }}
           UPSTREAM_SHA: ${{ needs.validate.outputs.upstream_sha }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test "$(node -p 'require("./package.json").version')" = "$EXPECTED_VERSION"
           git remote add upstream https://github.com/openclaw/openclaw.git
-          git fetch --no-tags --depth=1 upstream "$UPSTREAM_SHA"
+          git fetch --no-tags --depth=1 upstream "refs/tags/${RELEASE_TAG}"
+          test "$(git rev-parse FETCH_HEAD)" = "$UPSTREAM_SHA"
           git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD
       - name: Set up QEMU
         uses: docker/setup-qemu-action@29109295f81e9208d7d86ff1c6c12d2833863392 # v3.6.0
